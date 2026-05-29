@@ -1,0 +1,318 @@
+/* ==========================================================================
+   AEON de WINE Log — プレミアム・スタイル定義
+
+   対象サイト: www.aeondewine.com
+   ========================================================================== */
+
+:root {
+  --wine-primary: #8A1538;       /* ボルドー・キャバネ（ワインレッド） */
+  --wine-gold: #D4AF37;          /* ゴールド（Like 状態のアクセント） */
+  --wine-gold-light: rgba(212, 175, 55, 0.06); /* Like 状態の背景 */
+  --wine-emerald: #10B981;       /* エメラルド（購入済み） */
+  --wine-emerald-light: rgba(16, 185, 129, 0.08);
+  --wine-crimson: #EF4444;       /* クリムゾン（Unlike 状態） */
+  --wine-gray-bg: #F9FAFB;
+  --wine-border: #E5E7EB;
+  --wine-text: #2D3748;
+  --wine-text-muted: #9CA3AF;
+}
+
+/* --------------------------------------------------------------------------
+   コンテナ
+   -------------------------------------------------------------------------- */
+.my-wine-liker-container {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--wine-border);
+  border-radius: 20px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  backdrop-filter: blur(8px);
+  z-index: 999;
+  width: fit-content;
+}
+
+/* --------------------------------------------------------------------------
+   共通ボタン定義
+   -------------------------------------------------------------------------- */
+.wine-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--wine-border);
+  background: #ffffff;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--wine-text-muted);
+  padding: 0;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.wine-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: var(--wine-text-muted);
+  fill: none;
+  stroke-width: 2;
+  transition: stroke 0.2s, fill 0.2s, transform 0.2s;
+}
+
+.wine-btn:hover {
+  transform: scale(1.08);
+  border-color: #D1D5DB;
+  color: var(--wine-text);
+}
+
+.wine-btn:hover svg {
+  stroke: var(--wine-text);
+}
+
+.wine-btn:active {
+  transform: scale(0.95);
+}
+
+/* --- Like ボタン: 選択状態 --- */
+.wine-btn.like-btn.active {
+  background: var(--wine-gold-light);
+  border-color: var(--wine-gold);
+  box-shadow: 0 0 8px rgba(212, 175, 55, 0.25);
+}
+.wine-btn.like-btn.active svg {
+  stroke: var(--wine-gold);
+  fill: var(--wine-gold);
+}
+
+/* --- Unlike ボタン: 選択状態 --- */
+.wine-btn.unlike-btn.active {
+  background: rgba(239, 68, 68, 0.06);
+  border-color: var(--wine-crimson);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.25);
+}
+.wine-btn.unlike-btn.active svg {
+  stroke: var(--wine-crimson);
+  fill: var(--wine-crimson);
+}
+
+/* --------------------------------------------------------------------------
+   メモ開閉 UI
+   -------------------------------------------------------------------------- */
+.wine-memo-wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* トグルボタン (+ / x に変化) */
+.wine-memo-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--wine-border);
+  background: #ffffff;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--wine-text-muted);
+  padding: 0;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.wine-memo-toggle svg {
+  width: 14px;
+  height: 14px;
+  stroke: var(--wine-text-muted);
+  transition: stroke 0.2s, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.wine-memo-toggle:hover {
+  transform: scale(1.08);
+  border-color: #D1D5DB;
+}
+
+.wine-memo-toggle:hover svg {
+  stroke: var(--wine-text);
+}
+
+.wine-memo-toggle:active {
+  transform: scale(0.95);
+}
+
+/* メモがある場合 */
+.wine-memo-toggle.has-memo {
+  border-color: var(--wine-primary);
+  background: rgba(138, 21, 56, 0.05);
+}
+
+.wine-memo-toggle.has-memo svg {
+  stroke: var(--wine-primary);
+}
+
+/* 展開中 */
+.wine-memo-wrapper.expanded .wine-memo-toggle {
+  border-color: var(--wine-text-muted);
+  background: var(--wine-gray-bg);
+}
+
+.wine-memo-wrapper.expanded .wine-memo-toggle svg {
+  transform: rotate(45deg); /* + が x に回転する */
+}
+
+/* メモ入力欄 - 幅と不透明度のアニメーション */
+.wine-memo-input {
+  width: 0;
+  opacity: 0;
+  visibility: hidden;
+  padding: 0;
+  border: 1px solid var(--wine-border);
+  border-radius: 14px;
+  font-size: 12px;
+  color: var(--wine-text);
+  height: 28px;
+  box-sizing: border-box;
+  background: #ffffff;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.wine-memo-wrapper.expanded .wine-memo-input {
+  width: 160px;
+  opacity: 1;
+  visibility: visible;
+  padding: 4px 12px;
+  margin-left: 2px;
+}
+
+.wine-memo-input:focus {
+  outline: none;
+  border-color: var(--wine-primary);
+  box-shadow: 0 0 0 2px rgba(138, 21, 56, 0.12);
+  background: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   購入済みバッジ
+   -------------------------------------------------------------------------- */
+.wine-purchased-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--wine-emerald);
+  background: var(--wine-emerald-light);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  padding: 2px 8px;
+  border-radius: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.wine-purchased-badge svg {
+  width: 10px;
+  height: 10px;
+  stroke: var(--wine-emerald);
+}
+
+/* --------------------------------------------------------------------------
+   収集トーストバナー（購入履歴自動保存）
+   -------------------------------------------------------------------------- */
+.wine-collect-banner {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(229, 231, 235, 0.6);
+  border-left: 4px solid var(--wine-emerald);
+  color: var(--wine-text);
+  padding: 12px 20px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  z-index: 10000;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+  backdrop-filter: blur(12px);
+  animation: wineSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1), wineFadeOut 0.5s 3.5s forwards;
+}
+
+.wine-collect-banner-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--wine-emerald);
+  background: var(--wine-emerald-light);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.wine-collect-banner-icon svg {
+  width: 12px;
+  height: 12px;
+  stroke: var(--wine-emerald);
+}
+
+@keyframes wineSlideIn {
+  from {
+    transform: translateX(120%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes wineFadeOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+    visibility: hidden;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   商品コンテナの状態スタイル
+   -------------------------------------------------------------------------- */
+
+/* Like された商品: ゴールドの左ボーダー + 非常に柔らかい背景 tint */
+.liked-wine-container {
+  background-color: var(--wine-gold-light) !important;
+  border-left: 4px solid var(--wine-gold) !important;
+  box-shadow: 0 4px 16px rgba(212, 175, 55, 0.08) !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Unlike された商品: グレースケール & 半透明（ホバーで上品に復元） */
+.unliked-wine-container {
+  opacity: 0.45;
+  filter: grayscale(85%);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.unliked-wine-container:hover {
+  opacity: 0.95;
+  filter: grayscale(10%);
+}
+
+/* --------------------------------------------------------------------------
+   商品セクション・コンテナのレイアウト調整
+   -------------------------------------------------------------------------- */
+.list_container,
+#sectionImg {
+  border-left: 4px solid transparent;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+

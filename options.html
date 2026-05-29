@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>AEON de WINE Log — 設定</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --wine-primary: #8A1538;       /* ボルドー・キャバネ（ワインレッド） */
+      --wine-primary-dark: #6B0E2A;
+      --wine-gold: #D4AF37;          /* ゴールド（Like 状態のアクセント） */
+      --wine-gold-light: rgba(212, 175, 55, 0.08);
+      --wine-emerald: #10B981;       /* エメラルド（購入済み） */
+      --wine-emerald-light: rgba(16, 185, 129, 0.08);
+      --wine-crimson: #EF4444;       /* クリムゾン（Unlike 状態） */
+      --wine-crimson-light: rgba(239, 68, 68, 0.06);
+      --bg-gradient: linear-gradient(135deg, #FAF7F2 0%, #EFEBE4 100%);
+      --card-bg: rgba(255, 255, 255, 0.85);
+      --card-border: rgba(229, 231, 235, 0.5);
+      --text-main: #2D3748;
+      --text-muted: #718096;
+      --border-radius-lg: 16px;
+      --border-radius-md: 8px;
+    }
+
+    body {
+      font-family: 'Outfit', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: var(--bg-gradient);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1.6;
+    }
+
+    /* --------------------------------------------------------------------------
+       ヘッダー
+       -------------------------------------------------------------------------- */
+    header {
+      width: 100%;
+      background: var(--wine-primary);
+      color: #ffffff;
+      padding: 16px 24px;
+      box-shadow: 0 4px 20px rgba(138, 21, 56, 0.15);
+      border-bottom: 3px solid var(--wine-gold);
+      display: flex;
+      justify-content: center;
+      box-sizing: border-box;
+    }
+
+    .header-content {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header-logo {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 2px;
+      box-sizing: border-box;
+      object-fit: contain;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    /* --------------------------------------------------------------------------
+       メインレイアウト
+       -------------------------------------------------------------------------- */
+    main {
+      width: 100%;
+      max-width: 900px;
+      padding: 32px 24px;
+      box-sizing: border-box;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+
+    @media (min-width: 768px) {
+      main {
+        grid-template-columns: 1.2fr 1.8fr;
+      }
+    }
+
+    /* --------------------------------------------------------------------------
+       カード基本定義（ガラスモーフィズム）
+       -------------------------------------------------------------------------- */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--border-radius-lg);
+      padding: 24px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.04), 0 8px 10px -6px rgba(0, 0, 0, 0.03);
+      backdrop-filter: blur(16px);
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      transition: transform 0.2s;
+    }
+
+    .card h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--wine-primary);
+      border-bottom: 2px solid rgba(138, 21, 56, 0.1);
+      padding-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* --------------------------------------------------------------------------
+       統計セクション (Stats Grid)
+       -------------------------------------------------------------------------- */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    .stat-box {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: rgba(255, 255, 255, 0.6);
+      border: 1px solid rgba(229, 231, 235, 0.4);
+      padding: 16px;
+      border-radius: var(--border-radius-md);
+      transition: transform 0.2s;
+    }
+
+    .stat-box:hover {
+      transform: translateY(-2px);
+    }
+
+    .stat-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .stat-icon.like {
+      background: var(--wine-gold-light);
+      color: var(--wine-gold);
+      border: 1px solid rgba(212, 175, 55, 0.2);
+    }
+
+    .stat-icon.unlike {
+      background: var(--wine-crimson-light);
+      color: var(--wine-crimson);
+      border: 1px solid rgba(239, 68, 68, 0.15);
+    }
+
+    .stat-icon.memo {
+      background: rgba(138, 21, 56, 0.05);
+      color: var(--wine-primary);
+      border: 1px solid rgba(138, 21, 56, 0.15);
+    }
+
+    .stat-icon.purchased {
+      background: var(--wine-emerald-light);
+      color: var(--wine-emerald);
+      border: 1px solid rgba(16, 185, 129, 0.15);
+    }
+
+    .stat-icon svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .stat-details {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .stat-count {
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--text-main);
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* --------------------------------------------------------------------------
+       データ操作アクション
+       -------------------------------------------------------------------------- */
+    .action-group {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .action-box {
+      background: rgba(255, 255, 255, 0.5);
+      border: 1px solid rgba(229, 231, 235, 0.4);
+      padding: 20px;
+      border-radius: var(--border-radius-md);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .action-box-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-main);
+      margin: 0;
+    }
+
+    .action-box-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    /* --------------------------------------------------------------------------
+       ボタン定義
+       -------------------------------------------------------------------------- */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      width: fit-content;
+      box-sizing: border-box;
+    }
+
+    .btn svg {
+      width: 16px;
+      height: 16px;
+      stroke-width: 2;
+    }
+
+    /* プライマリボタン (Export/Import) */
+    .btn-primary {
+      background: var(--wine-primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--wine-primary-dark);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(138, 21, 56, 0.2);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    /* アウトラインボタン */
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--wine-border);
+      color: var(--text-main);
+    }
+
+    .btn-outline:hover {
+      background: rgba(0, 0, 0, 0.02);
+      border-color: var(--text-muted);
+    }
+
+    /* デストラクティブボタン (Danger) */
+    .btn-danger {
+      background: var(--wine-crimson-light);
+      border: 1px solid var(--wine-crimson);
+      color: var(--wine-crimson);
+    }
+
+    .btn-danger:hover {
+      background: var(--wine-crimson);
+      color: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(239, 68, 68, 0.2);
+    }
+
+    .btn-danger:active {
+      transform: translateY(0);
+    }
+
+    /* --------------------------------------------------------------------------
+       インポートファイルアップローダー
+       -------------------------------------------------------------------------- */
+    .file-input-wrapper {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .file-input-wrapper input[type="file"] {
+      position: absolute;
+      left: 0;
+      top: 0;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    .file-name-display {
+      font-size: 12px;
+      color: var(--text-muted);
+      max-width: 200px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* --------------------------------------------------------------------------
+       データ消去のセクション
+       -------------------------------------------------------------------------- */
+    .danger-zone {
+      border: 1px solid rgba(239, 68, 68, 0.2);
+      background: rgba(239, 68, 68, 0.02);
+    }
+
+    .danger-zone h2 {
+      color: var(--wine-crimson);
+      border-bottom-color: rgba(239, 68, 68, 0.1);
+    }
+
+    /* 双方向確認用コンテナ */
+    .confirm-container {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      animation: wineSlideInToast 0.2s ease-out;
+    }
+
+    .confirm-container.active {
+      display: flex;
+    }
+
+    /* --------------------------------------------------------------------------
+       トースト通知 (Toast popup)
+       -------------------------------------------------------------------------- */
+    .toast-container {
+      position: fixed;
+      top: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(229, 231, 235, 0.6);
+      color: var(--text-main);
+      padding: 12px 24px;
+      border-radius: 24px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+      backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 250px;
+      pointer-events: auto;
+      animation: wineSlideInToast 0.3s cubic-bezier(0.16, 1, 0.3, 1), wineFadeOutToast 0.4s 2.6s forwards;
+    }
+
+    .toast.success {
+      border-left: 4px solid var(--wine-emerald);
+    }
+
+    .toast.success .toast-icon {
+      color: var(--wine-emerald);
+    }
+
+    .toast.error {
+      border-left: 4px solid var(--wine-crimson);
+    }
+
+    .toast.error .toast-icon {
+      color: var(--wine-crimson);
+    }
+
+    .toast-icon svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    @keyframes wineSlideInToast {
+      from {
+        transform: translateY(-20px);
+        opacity: 0;
+      }
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    @keyframes wineFadeOutToast {
+      from {
+        opacity: 1;
+      }
+      to {
+        opacity: 0;
+        visibility: hidden;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-content">
+      <img src="icon.png" alt="AEON de WINE Log Logo" class="header-logo">
+      <h1>AEON de WINE Log &mdash; 設定</h1>
+    </div>
+  </header>
+
+  <main>
+    <!-- 左側：統計情報 -->
+    <div class="card">
+      <h2>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+        ステータス
+      </h2>
+      <div class="stats-grid">
+        <!-- いいね数 -->
+        <div class="stat-box">
+          <div class="stat-icon like">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>
+          </div>
+          <div class="stat-details">
+            <span class="stat-count" id="count-like">0</span>
+            <span class="stat-label">いいね評価</span>
+          </div>
+        </div>
+
+        <!-- イマイチ数 -->
+        <div class="stat-box">
+          <div class="stat-icon unlike">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm12-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg>
+          </div>
+          <div class="stat-details">
+            <span class="stat-count" id="count-unlike">0</span>
+            <span class="stat-label">イマイチ評価</span>
+          </div>
+        </div>
+
+        <!-- メモ数 -->
+        <div class="stat-box">
+          <div class="stat-icon memo">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+          </div>
+          <div class="stat-details">
+            <span class="stat-count" id="count-memo">0</span>
+            <span class="stat-label">一言メモ件数</span>
+          </div>
+        </div>
+
+        <!-- 購入履歴 -->
+        <div class="stat-box">
+          <div class="stat-icon purchased">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          </div>
+          <div class="stat-details">
+            <span class="stat-count" id="count-purchased">0</span>
+            <span class="stat-label">購入履歴 (JANコード)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側：インポート・エクスポート・消去 -->
+    <div class="action-group">
+      <!-- インポート / エクスポート -->
+      <div class="card">
+        <h2>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          データ管理 (バックアップ)
+        </h2>
+
+        <!-- エクスポート -->
+        <div class="action-box">
+          <p class="action-box-title">エクスポート (バックアップ)</p>
+          <p class="action-box-desc">すべての評価データ、一言メモ、および購入履歴をJSONファイルとして保存します。</p>
+          <button class="btn btn-primary" id="btn-export">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            エクスポート実行
+          </button>
+        </div>
+
+        <!-- インポート -->
+        <div class="action-box">
+          <p class="action-box-title">インポート (復元・マージ)</p>
+          <p class="action-box-desc">JSONバックアップファイルを読み込みます。既存のデータとマージ（同キーはインポート側で上書き）されます。</p>
+          <div class="file-input-wrapper">
+            <button class="btn btn-outline" style="position: relative;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+              ファイルを選択
+              <input type="file" id="file-import" accept=".json">
+            </button>
+            <span class="file-name-display" id="file-name-display">選択されていません</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- データ消去 (危険ゾーン) -->
+      <div class="card danger-zone">
+        <h2>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"></polygon><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+          危険ゾーン
+        </h2>
+        <div class="action-box" style="background: rgba(255, 255, 255, 0.4); border-color: rgba(239, 68, 68, 0.1);">
+          <p class="action-box-title" style="color: var(--wine-crimson);">ローカルデータをすべてクリア</p>
+          <p class="action-box-desc">ブラウザに保存されているすべてのいいね・イマイチ評価、メモ、および購入履歴を完全に削除します。この操作は取り消せません。</p>
+          
+          <!-- 初期ボタン -->
+          <button class="btn btn-danger" id="btn-clear-init">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+            データをすべて消去...
+          </button>
+
+          <!-- 確認段階 -->
+          <div class="confirm-container" id="clear-confirm-container">
+            <button class="btn btn-danger" id="btn-clear-confirm" style="font-weight: 700;">
+              本当に削除する
+            </button>
+            <button class="btn btn-outline" id="btn-clear-cancel">
+              キャンセル
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="options.js"></script>
+</body>
+</html>
