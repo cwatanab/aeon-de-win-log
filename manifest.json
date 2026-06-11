@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AEON de WINE Log",
-  "version": "1.0",
+  "version": "1.1",
   "description": "AEON de WINEでワインの評価・メモ・購入履歴を記録する拡張機能",
   "permissions": [
     "storage"
@@ -12,7 +12,11 @@
     "48": "icon48.png",
     "128": "icon128.png"
   },
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
+    "default_title": "AEON de WINE Log — 設定を開く",
     "default_icon": {
       "16": "icon16.png",
       "32": "icon32.png",

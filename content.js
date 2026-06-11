@@ -9,12 +9,16 @@
  * - 購入済み表示: 購入履歴・注文確認ページからJANコードを自動収集し、
  *   過去に購入したワインに「✅購入済」バッジを表示
  * - 一覧 / 詳細ページ両対応
+ * - 動的に追加された商品にも対応（MutationObserver による再走査）
+ * - 別タブ・別ページでの変更を即時反映（chrome.storage.onChanged）
  *
- * 【データ保存先】
+ * 【データ保存仕様】
  * chrome.storage.local
- * - {URL}: "like" | "unlike"  (Like/Unlike状態)
- * - {URL}_memo: string        (メモ内容)
+ * - {URL}: "like" | "unlike"  (Like/Unlike状態。解除時はキーごと削除)
+ * - {URL}_memo: string        (メモ内容。空にするとキーごと削除)
  * - purchased_jans: string[]  (購入済みJANコード一覧)
+ *
+ * ※ 既存ユーザーのデータと互換を保つため、キー形式（商品ページの絶対URL）は変更しないこと。
  */
 
 // ---------------------------------------------------------------------------
@@ -36,29 +40,17 @@ const IGNORE_TEXT_PATTERNS = ["レビュー", "詳細"];
 /** メモ用のストレージキー suffix */
 const MEMO_KEY_SUFFIX = "_memo";
 
-/**
- * URLからクエリパラメータとハッシュを除去して正規化する
- * @param {string} url - 元のURL
- * @returns {string} 正規化されたURL
- */
-function getCleanUrl(url) {
-  if (!url) return "";
-  return url.split("?")[0].split("#")[0];
-}
-
 /** 購入済みJANコードのストレージキー */
 const PURCHASED_JANS_KEY = "purchased_jans";
 
-/**
- * ワインURLからJANコードを抽出する
- * URL例: https://www.aeondewine.com/shop/g/gA106-8032755133018/
- * @param {string} url - ワインのURL
- * @returns {string|null} JANコード、抽出できない場合はnull
- */
-function extractJanFromUrl(url) {
-  const m = url.match(/\/(?:g[A-Z]\d+-)?(\d{8,14})\/?$/);
-  return m ? m[1] : null;
-}
+/** JANコードを自動収集するページのパス（小文字で比較） */
+const HISTORY_PAGE_PATHS = [
+  "/shop/customer/historydetail.aspx", // 購入履歴詳細
+  "/shop/order/estimate.aspx",         // 注文確認画面
+];
+
+/** DOM変化後に再走査するまでのデバウンス時間（ミリ秒） */
+const RESCAN_DEBOUNCE_MS = 300;
 
 /** コンテナに付与するCSSクラス名 */
 const CSS = Object.freeze({
@@ -84,6 +76,46 @@ const SVG_ICONS = Object.freeze({
 });
 
 // ---------------------------------------------------------------------------
+// 汎用ユーティリティ
+// ---------------------------------------------------------------------------
+
+/**
+ * URLからクエリパラメータとハッシュを除去して正規化する
+ * @param {string} url - 元のURL
+ * @returns {string} 正規化されたURL
+ */
+function getCleanUrl(url) {
+  if (!url) return "";
+  return url.split("?")[0].split("#")[0];
+}
+
+/**
+ * ワインURLからJANコードを抽出する
+ * URL例: https://www.aeondewine.com/shop/g/gA106-8032755133018/
+ *        https://www.aeondewine.com/shop/g/g4901234567890/
+ * @param {string} url - ワインのURL
+ * @returns {string|null} JANコード、抽出できない場合はnull
+ */
+function extractJanFromUrl(url) {
+  const m = url.match(/\/g(?:[A-Z0-9]+-)?(\d{8,14})\/?$/i);
+  return m ? m[1] : null;
+}
+
+/**
+ * 連続呼び出しをまとめるデバウンス
+ * @param {Function} fn - 実行する関数
+ * @param {number} ms - 待機時間（ミリ秒）
+ * @returns {Function} デバウンスされた関数
+ */
+function debounce(fn, ms) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), ms);
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Storage ユーティリティ
 // ---------------------------------------------------------------------------
 
@@ -96,9 +128,9 @@ function storageGet(keys) {
   return new Promise((resolve) => {
     chrome.storage.local.get(keys, (result) => {
       if (chrome.runtime.lastError) {
-        console.error("Storage get error:", chrome.runtime.lastError);
+        console.error("AEON de WINE Log: storage get error:", chrome.runtime.lastError);
       }
-      resolve(result);
+      resolve(result || {});
     });
   });
 }
@@ -112,7 +144,23 @@ function storageSet(data) {
   return new Promise((resolve) => {
     chrome.storage.local.set(data, () => {
       if (chrome.runtime.lastError) {
-        console.error("Storage set error:", chrome.runtime.lastError);
+        console.error("AEON de WINE Log: storage set error:", chrome.runtime.lastError);
+      }
+      resolve();
+    });
+  });
+}
+
+/**
+ * chrome.storage.local からキーを削除する Promise ラッパー
+ * @param {string|string[]} keys - 削除するキー
+ * @returns {Promise<void>}
+ */
+function storageRemove(keys) {
+  return new Promise((resolve) => {
+    chrome.storage.local.remove(keys, () => {
+      if (chrome.runtime.lastError) {
+        console.error("AEON de WINE Log: storage remove error:", chrome.runtime.lastError);
       }
       resolve();
     });
@@ -121,10 +169,8 @@ function storageSet(data) {
 
 // ---------------------------------------------------------------------------
 // 購入履歴の収集
-// 下記ページで自動実行:
-//   - /shop/customer/historydetail.aspx  (購入履歴詳細)
-//   - /shop/order/estimate.aspx          (注文確認画面)
-// td.goods_ からJANコードを抽出し、purchased_jans に保存
+// HISTORY_PAGE_PATHS のページで自動実行し、td.goods_ からJANコードを抽出して
+// purchased_jans に保存する
 // ---------------------------------------------------------------------------
 
 /**
@@ -138,23 +184,27 @@ async function getPurchasedJans() {
 }
 
 /**
- * 購入済みJANコードを追加保存する
+ * 購入済みJANコードを追加保存する（既存分と重複しないものだけ追加）
  * @param {string[]} newJans - 追加するJANコードの配列
+ * @returns {Promise<{added: number, total: number}>} 新規追加件数と累計件数
  */
 async function addPurchasedJans(newJans) {
   const existing = await getPurchasedJans();
+  const before = existing.size;
   for (const jan of newJans) {
     existing.add(jan);
   }
-  const data = {};
-  data[PURCHASED_JANS_KEY] = Array.from(existing);
-  await storageSet(data);
-  console.log("Purchased JANs updated:", existing.size, "total");
+  const added = existing.size - before;
+  if (added > 0) {
+    await storageSet({ [PURCHASED_JANS_KEY]: Array.from(existing) });
+  }
+  return { added, total: existing.size };
 }
 
 /**
  * 購入履歴詳細ページからJANコードを収集する
  * テーブルの td.goods_ からJANコードを抽出
+ * @returns {string[]} JANコードの配列
  */
 function scrapeHistoryDetailPage() {
   const janCells = document.querySelectorAll("td.goods_");
@@ -171,92 +221,136 @@ function scrapeHistoryDetailPage() {
 
 /**
  * 購入履歴の収集完了を通知するバナーを表示する
- * @param {number} count - 収集した件数
+ * @param {number} added - 新規に記録した件数
+ * @param {number} total - 累計件数
  */
-function showCollectBanner(count) {
+function showCollectBanner(added, total) {
   const banner = document.createElement("div");
   banner.className = "wine-collect-banner";
-  banner.innerHTML = `
-    <span class="wine-collect-banner-icon">${SVG_ICONS.CHECK}</span>
-    <span class="wine-collect-banner-text">AEON de WINE Log: ${count}件の購入履歴を記録しました</span>
-  `;
+  banner.setAttribute("role", "status");
+
+  const icon = document.createElement("span");
+  icon.className = "wine-collect-banner-icon";
+  icon.innerHTML = SVG_ICONS.CHECK;
+
+  const text = document.createElement("span");
+  text.className = "wine-collect-banner-text";
+  text.textContent = `AEON de WINE Log: 新たに${added}件の購入履歴を記録しました（累計${total}件）`;
+
+  banner.append(icon, text);
   document.body.appendChild(banner);
   // 4秒後に自動で消える
-  setTimeout(() => {
-    if (banner.parentNode) banner.parentNode.removeChild(banner);
-  }, 4000);
+  setTimeout(() => banner.remove(), 4000);
+}
+
+/**
+ * 購入履歴・注文確認ページならJANコードを収集する（ページ読み込み時に1回だけ）
+ */
+function collectPurchaseHistory() {
+  const path = window.location.pathname.toLowerCase();
+  if (!HISTORY_PAGE_PATHS.includes(path)) return;
+
+  const jans = scrapeHistoryDetailPage();
+  if (jans.length === 0) return;
+
+  addPurchasedJans(jans).then(({ added, total }) => {
+    // 新規に取得できたJANがあるときだけ通知（再訪問時のノイズを防ぐ）
+    if (added > 0) {
+      showCollectBanner(added, total);
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
-// 状態の保存・復元
+// UI 状態の適用
 // ---------------------------------------------------------------------------
 
 /**
- * Like/Unlike の状態を保存し、UIを更新する
- * @param {string} wineId - ワインの識別子（商品URL）
- * @param {string} status - STATUS.LIKE または STATUS.UNLIKE
- * @param {HTMLElement} clickedBtn - クリックされたボタン要素
- * @param {HTMLElement} otherBtn - もう一方のボタン要素
- * @param {HTMLElement|null} parentContainer - 親コンテナ要素
+ * 構築済みコントロールのレジストリ: 商品URL → UI要素一式
+ * DOMが差し替えられた場合は isConnected が false になるため再構築できる
+ * @type {Map<string, Object>}
  */
-async function saveStatus(wineId, status, clickedBtn, otherBtn, parentContainer) {
-  // トグル: 既にactiveなら解除、そうでなければセット
-  clickedBtn.classList.toggle("active");
-  otherBtn.classList.remove("active");
+const wineControls = new Map();
 
-  const currentStatus = clickedBtn.classList.contains("active") ? status : null;
-  const data = {};
-  data[wineId] = currentStatus;
+/**
+ * Like/Unlike の状態をUIに反映する（保存はしない）
+ * @param {Object} controls - buildWineControls が生成したUI要素一式
+ * @param {string|null} status - STATUS.LIKE / STATUS.UNLIKE / null（未評価）
+ */
+function applyStatusUI(controls, status) {
+  const { likeBtn, unlikeBtn, parentContainer } = controls;
+  const liked = status === STATUS.LIKE;
+  const unliked = status === STATUS.UNLIKE;
 
-  await storageSet(data);
-  console.log("Saved:", wineId, currentStatus);
+  likeBtn.classList.toggle("active", liked);
+  unlikeBtn.classList.toggle("active", unliked);
+  likeBtn.setAttribute("aria-pressed", String(liked));
+  unlikeBtn.setAttribute("aria-pressed", String(unliked));
 
   if (parentContainer) {
-    parentContainer.classList.remove(CSS.UNLIKED_CONTAINER, CSS.LIKED_CONTAINER);
+    parentContainer.classList.toggle(CSS.LIKED_CONTAINER, liked);
+    parentContainer.classList.toggle(CSS.UNLIKED_CONTAINER, unliked);
+  }
+}
 
-    if (currentStatus === STATUS.UNLIKE) {
-      parentContainer.classList.add(CSS.UNLIKED_CONTAINER);
-    } else if (currentStatus === STATUS.LIKE) {
-      parentContainer.classList.add(CSS.LIKED_CONTAINER);
-    }
+/**
+ * メモ欄の開閉状態を切り替える
+ * @param {Object} controls - UI要素一式
+ * @param {boolean} expanded - 開くなら true
+ */
+function setMemoExpanded(controls, expanded) {
+  const { memoWrapper, memoToggle } = controls;
+  memoWrapper.classList.toggle("expanded", expanded);
+  memoToggle.title = expanded ? "メモを閉じる" : "メモを追加";
+  memoToggle.setAttribute("aria-expanded", String(expanded));
+}
+
+/**
+ * メモの内容をUIに反映する（保存はしない）
+ * 入力中（フォーカス中）の欄は上書きしない
+ * @param {Object} controls - UI要素一式
+ * @param {string} memo - メモ内容
+ */
+function applyMemoUI(controls, memo) {
+  const { memoInput, memoToggle } = controls;
+  const hasMemo = typeof memo === "string" && memo.trim() !== "";
+
+  memoToggle.classList.toggle("has-memo", hasMemo);
+
+  if (document.activeElement !== memoInput) {
+    memoInput.value = hasMemo ? memo : "";
+    setMemoExpanded(controls, hasMemo);
+  }
+}
+
+/**
+ * Like/Unlike をトグルして保存し、UIを更新する
+ * @param {Object} controls - UI要素一式
+ * @param {string} status - クリックされた側の STATUS.LIKE / STATUS.UNLIKE
+ */
+async function saveStatus(controls, status) {
+  const clickedBtn = status === STATUS.LIKE ? controls.likeBtn : controls.unlikeBtn;
+  // 既にactiveなら解除、そうでなければセット
+  const next = clickedBtn.classList.contains("active") ? null : status;
+
+  applyStatusUI(controls, next);
+
+  if (next) {
+    await storageSet({ [controls.wineId]: next });
+  } else {
+    // 解除時はキーを残さない（ストレージにゴミを溜めない）
+    await storageRemove(controls.wineId);
   }
 }
 
 /**
  * 保存されたLike/Unlike状態・メモを読み取り、UIに反映する
- * @param {string} wineId - ワインの識別子
- * @param {string} memoKey - メモ用のストレージキー
- * @param {HTMLElement} likeBtn - Likeボタン要素
- * @param {HTMLElement} unlikeBtn - Unlikeボタン要素
- * @param {HTMLInputElement} memoInput - メモ入力欄
- * @param {HTMLElement} memoToggle - メモ開閉ボタン
- * @param {HTMLElement} memoWrapper - メモのラッパー要素
- * @param {HTMLElement|null} parentContainer - 親コンテナ要素
+ * @param {Object} controls - UI要素一式
  */
-async function restoreState(wineId, memoKey, likeBtn, unlikeBtn, memoInput, memoToggle, memoWrapper, parentContainer) {
-  const result = await storageGet([wineId, memoKey]);
-
-  // Like/Unlike の状態を復元
-  if (result[wineId] === STATUS.LIKE) {
-    likeBtn.classList.add("active");
-    if (parentContainer) {
-      parentContainer.classList.add(CSS.LIKED_CONTAINER);
-    }
-  }
-  if (result[wineId] === STATUS.UNLIKE) {
-    unlikeBtn.classList.add("active");
-    if (parentContainer) {
-      parentContainer.classList.add(CSS.UNLIKED_CONTAINER);
-    }
-  }
-
-  // メモの内容を復元（メモがあれば自動展開して表示）
-  if (result[memoKey]) {
-    memoInput.value = result[memoKey];
-    memoWrapper.classList.add("expanded");
-    memoToggle.title = "メモを閉じる";
-    memoToggle.classList.add("has-memo");
-  }
+async function restoreState(controls) {
+  const result = await storageGet([controls.wineId, controls.memoKey]);
+  applyStatusUI(controls, result[controls.wineId] || null);
+  applyMemoUI(controls, result[controls.memoKey] || "");
 }
 
 // ---------------------------------------------------------------------------
@@ -276,29 +370,37 @@ function buildWineControls(wineId, referenceNode, parentContainer) {
 
   // --- Like ボタン ---
   const likeBtn = document.createElement("button");
+  likeBtn.type = "button"; // サイト側フォーム（ASP.NET）の送信を防ぐ
   likeBtn.innerHTML = SVG_ICONS.LIKE;
   likeBtn.className = CSS.LIKE_BTN;
   likeBtn.title = "良いね";
+  likeBtn.setAttribute("aria-label", "良いね");
 
   // --- Unlike ボタン ---
   const unlikeBtn = document.createElement("button");
+  unlikeBtn.type = "button";
   unlikeBtn.innerHTML = SVG_ICONS.UNLIKE;
   unlikeBtn.className = CSS.UNLIKE_BTN;
   unlikeBtn.title = "イマイチ";
+  unlikeBtn.setAttribute("aria-label", "イマイチ");
 
   // --- メモ UI（トグルボタン + 入力欄） ---
   const memoWrapper = document.createElement("span");
   memoWrapper.className = CSS.MEMO_WRAPPER;
 
   const memoToggle = document.createElement("button");
+  memoToggle.type = "button";
   memoToggle.innerHTML = SVG_ICONS.PLUS;
   memoToggle.className = CSS.MEMO_TOGGLE;
   memoToggle.title = "メモを追加";
+  memoToggle.setAttribute("aria-label", "一言メモ");
+  memoToggle.setAttribute("aria-expanded", "false");
 
   const memoInput = document.createElement("input");
   memoInput.type = "text";
   memoInput.placeholder = "一言メモ...";
   memoInput.className = CSS.MEMO_INPUT;
+  memoInput.setAttribute("aria-label", "一言メモ");
 
   const memoKey = wineId + MEMO_KEY_SUFFIX;
 
@@ -307,59 +409,77 @@ function buildWineControls(wineId, referenceNode, parentContainer) {
     parentContainer = referenceNode.closest(".list_container") || referenceNode.closest("li");
   }
 
-  // --- 保存された状態を復元 ---
-  restoreState(wineId, memoKey, likeBtn, unlikeBtn, memoInput, memoToggle, memoWrapper, parentContainer);
+  const controls = {
+    wineId,
+    memoKey,
+    container,
+    likeBtn,
+    unlikeBtn,
+    memoWrapper,
+    memoToggle,
+    memoInput,
+    parentContainer,
+  };
 
-  // --- イベント: Like クリック ---
-  likeBtn.addEventListener("click", (e) => {
+  // --- イベント: コンテナ内のクリックを親に伝播させない ---
+  // 商品カード全体がリンクになっているレイアウトでも、評価操作でページ遷移
+  // やサイト側フォームの送信が起きないよう、ここで一括して抑止する
+  container.addEventListener("click", (e) => {
     e.preventDefault();
-    saveStatus(wineId, STATUS.LIKE, likeBtn, unlikeBtn, parentContainer);
+    e.stopPropagation();
   });
 
-  // --- イベント: Unlike クリック ---
-  unlikeBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    saveStatus(wineId, STATUS.UNLIKE, unlikeBtn, likeBtn, parentContainer);
-  });
+  // --- イベント: Like / Unlike クリック ---
+  likeBtn.addEventListener("click", () => saveStatus(controls, STATUS.LIKE));
+  unlikeBtn.addEventListener("click", () => saveStatus(controls, STATUS.UNLIKE));
 
   // --- イベント: メモ開閉トグル ---
-  memoToggle.addEventListener("click", (e) => {
-    e.preventDefault();
-    const expanded = memoWrapper.classList.toggle("expanded");
-    memoToggle.title = expanded ? "メモを閉じる" : "メモを追加";
+  memoToggle.addEventListener("click", () => {
+    const expanded = !memoWrapper.classList.contains("expanded");
+    setMemoExpanded(controls, expanded);
     if (expanded) {
       memoInput.focus();
     }
   });
 
-  // --- イベント: メモの変更を自動保存 ---
-  memoInput.addEventListener("change", () => {
-    const data = {};
-    data[memoKey] = memoInput.value;
-    storageSet(data).then(() => {
-      console.log("Memo saved:", memoKey, memoInput.value);
-      if (memoInput.value) {
-        memoToggle.classList.add("has-memo");
-      } else {
-        memoToggle.classList.remove("has-memo");
-        memoWrapper.classList.remove("expanded");
-        memoToggle.title = "メモを追加";
-      }
-    });
+  // --- イベント: メモの変更を自動保存（フォーカスアウト時） ---
+  memoInput.addEventListener("change", async () => {
+    const value = memoInput.value.trim();
+    memoInput.value = value;
+    memoToggle.classList.toggle("has-memo", value !== "");
+    if (value) {
+      await storageSet({ [memoKey]: value });
+    } else {
+      // 空にしたらキーごと削除して閉じる
+      setMemoExpanded(controls, false);
+      await storageRemove(memoKey);
+    }
   });
 
-  // --- イベント: メモ欄クリックでリンク遷移を防止 ---
-  memoInput.addEventListener("click", (e) => {
-    e.preventDefault();
+  // --- イベント: Enterキーで確定（サイト側フォームの送信＝ページ再読込を防ぐ） ---
+  memoInput.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      memoInput.blur(); // blur で change が発火して保存される
+    }
   });
 
   // --- DOM に挿入 ---
+  // 走査開始後にAJAX等で参照ノードがDOMから外れていた場合は何もしない
+  if (!referenceNode.parentNode) return;
+
   memoWrapper.appendChild(memoToggle);
   memoWrapper.appendChild(memoInput);
   container.appendChild(likeBtn);
   container.appendChild(unlikeBtn);
   container.appendChild(memoWrapper);
   referenceNode.parentNode.insertBefore(container, referenceNode.nextSibling);
+
+  wineControls.set(wineId, controls);
+
+  // --- 保存された状態を復元 ---
+  restoreState(controls);
 
   // --- 購入済みチェック ---
   const jan = extractJanFromUrl(wineId);
@@ -377,38 +497,49 @@ function buildWineControls(wineId, referenceNode, parentContainer) {
 }
 
 // ---------------------------------------------------------------------------
-// メイン処理
+// ページ走査
 // ---------------------------------------------------------------------------
 
-/** 二重初期化を防ぐフラグ */
-let initialized = false;
+/**
+ * 指定URLのコントロールが既にページ上に存在するか
+ * （DOMがAJAX等で差し替えられた場合は false を返し、再構築を許可する）
+ * @param {string} wineId - ワインの識別子（URL）
+ * @returns {boolean}
+ */
+function hasLiveControls(wineId) {
+  const controls = wineControls.get(wineId);
+  return Boolean(controls && controls.container.isConnected);
+}
+
+/**
+ * 商品詳細ページの商品名見出しを特定する
+ * @returns {HTMLElement|null}
+ */
+function findProductHeading() {
+  // 商品エリア（#sectionImg）内の見出しを最優先で採用
+  const inSection = document.querySelector("#sectionImg h1, #sectionImg h2, #sectionImg h3");
+  if (inSection) return inSection;
+
+  // フォールバック: レビュー欄以外で最初に出てくる見出し
+  for (const h of document.querySelectorAll("h1, h2, h3")) {
+    if (h.closest('.review, .review_section, [class*="review"], #review')) continue;
+    const text = h.textContent.trim();
+    if (text !== "" && !text.includes("レビュー")) {
+      return h;
+    }
+  }
+  return null;
+}
 
 /**
  * ページ内のワイン商品を検出し、各商品にLike/Unlikeボタンとメモ欄を追加する
+ * 何度呼んでも安全（構築済みの商品はスキップ）
  */
-function initWineLiker() {
-  if (initialized) return;
-  initialized = true;
-
+function processPage() {
   const currentUrl = getCleanUrl(window.location.href);
 
-  // 0. 購入履歴または注文確認ページならJANコードを収集
-  if (
-    currentUrl.includes("/shop/customer/historydetail.aspx") ||
-    currentUrl.includes("/shop/order/estimate.aspx")
-  ) {
-    const jans = scrapeHistoryDetailPage();
-    if (jans.length > 0) {
-      addPurchasedJans(jans).then(() => {
-        showCollectBanner(jans.length);
-      });
-    }
-  }
-  const allLinks = document.querySelectorAll("a");
-  const processedUrls = new Set();
-
   // 1. ページ内のワイン商品リンクにボタンを追加（商品リスト内のリンクのみ対象）
-  for (const link of allLinks) {
+  for (const link of document.querySelectorAll(`a[href*="${WINE_URL_PATTERN}"]`)) {
     if (!link.href || !link.href.includes(WINE_URL_PATTERN)) continue;
 
     // .list_container 内のリンクだけを対象とする（レビュー欄などは除外）
@@ -425,36 +556,48 @@ function initWineLiker() {
     // 現在のページ自体へのリンクはスキップ（詳細ページ対応で別途処理）
     if (wineId === currentUrl) continue;
 
-    // 同一URLを重複処理しない
-    if (processedUrls.has(wineId)) continue;
-    processedUrls.add(wineId);
+    // 構築済みならスキップ
+    if (hasLiveControls(wineId)) continue;
 
     buildWineControls(wineId, link);
   }
 
   // 2. 現在のページがワイン詳細ページなら、商品名の横にボタンを追加
-  if (currentUrl.includes(WINE_URL_PATTERN)) {
-    // 商品名の見出しを特定（h1/h2/h3 のうち、レビュー欄以外で最初に出てくるもの）
-    const allHeadings = document.querySelectorAll("h1, h2, h3");
-    let productHeading = null;
-    for (const h of allHeadings) {
-      // レビュー欄の中にある見出しはスキップ
-      if (h.closest(".review, .review_section, [class*=\"review\"], #review")) continue;
-      // 商品名らしいテキストを持つ見出しを採用
-      const text = h.textContent.trim();
-      if (text.length > 0 && !text.includes("レビュー")) {
-        productHeading = h;
-        break;
-      }
-    }
-
-    if (productHeading && !processedUrls.has(currentUrl)) {
-      processedUrls.add(currentUrl);
+  if (currentUrl.includes(WINE_URL_PATTERN) && !hasLiveControls(currentUrl)) {
+    const productHeading = findProductHeading();
+    if (productHeading) {
       const parentContainer = productHeading.closest("#sectionImg") || productHeading.parentElement;
       buildWineControls(currentUrl, productHeading, parentContainer);
     }
   }
 }
 
-// document_idle ではDOM構築済みのため、直接実行する
-initWineLiker();
+// ---------------------------------------------------------------------------
+// ストレージ変更の同期
+// 別タブ（詳細ページで評価→一覧タブに戻る等）や設定画面での変更を即時反映する
+// ---------------------------------------------------------------------------
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== "local") return;
+
+  for (const [key, change] of Object.entries(changes)) {
+    if (key === PURCHASED_JANS_KEY) continue;
+
+    if (key.endsWith(MEMO_KEY_SUFFIX)) {
+      const controls = wineControls.get(key.slice(0, -MEMO_KEY_SUFFIX.length));
+      if (controls) applyMemoUI(controls, change.newValue || "");
+    } else {
+      const controls = wineControls.get(key);
+      if (controls) applyStatusUI(controls, change.newValue || null);
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 初期化（document_idle で実行されるため、DOMは構築済み）
+// ---------------------------------------------------------------------------
+collectPurchaseHistory();
+processPage();
+
+// ページネーションやAJAXで後から追加された商品にも対応する
+new MutationObserver(debounce(processPage, RESCAN_DEBOUNCE_MS))
+  .observe(document.body, { childList: true, subtree: true });

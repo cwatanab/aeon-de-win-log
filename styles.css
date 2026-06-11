@@ -316,3 +316,29 @@
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* --------------------------------------------------------------------------
+   アクセシビリティ
+   -------------------------------------------------------------------------- */
+
+/* キーボード操作時のフォーカスリング */
+.wine-btn:focus-visible,
+.wine-memo-toggle:focus-visible {
+  outline: 2px solid var(--wine-primary);
+  outline-offset: 2px;
+}
+
+/* 視差効果を減らす設定のユーザーにはアニメーションを抑制する
+   （サイト側の要素に影響しないよう、拡張機能のクラスのみに限定） */
+@media (prefers-reduced-motion: reduce) {
+  .my-wine-liker-container,
+  .my-wine-liker-container *,
+  .wine-collect-banner,
+  .liked-wine-container,
+  .unliked-wine-container,
+  .list_container,
+  #sectionImg {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+

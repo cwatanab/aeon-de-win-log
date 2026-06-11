@@ -4,13 +4,11 @@
   <meta charset="UTF-8">
   <title>AEON de WINE Log — 設定</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --wine-primary: #8A1538;       /* ボルドー・キャバネ（ワインレッド） */
       --wine-primary-dark: #6B0E2A;
+      --wine-border: #E5E7EB;        /* ボタン枠線（styles.css と共通） */
       --wine-gold: #D4AF37;          /* ゴールド（Like 状態のアクセント） */
       --wine-gold-light: rgba(212, 175, 55, 0.08);
       --wine-emerald: #10B981;       /* エメラルド（購入済み） */
@@ -27,7 +25,8 @@
     }
 
     body {
-      font-family: 'Outfit', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      /* オフラインでも崩れないよう、外部フォントに依存しないシステムフォント構成 */
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
       margin: 0;
       padding: 0;
       background: var(--bg-gradient);
@@ -322,14 +321,19 @@
       gap: 12px;
     }
 
+    /* input本体は視覚的に隠し、label(ボタン)から操作する（キーボード操作可） */
     .file-input-wrapper input[type="file"] {
       position: absolute;
-      left: 0;
-      top: 0;
+      width: 1px;
+      height: 1px;
       opacity: 0;
-      width: 100%;
-      height: 100%;
-      cursor: pointer;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .file-input-wrapper input[type="file"]:focus-visible + label.btn {
+      outline: 2px solid var(--wine-primary);
+      outline-offset: 2px;
     }
 
     .file-name-display {
@@ -440,13 +444,23 @@
         visibility: hidden;
       }
     }
+
+    /* 視差効果を減らす設定のユーザーにはアニメーションを抑制する */
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
   </style>
 </head>
 <body>
 
   <header>
     <div class="header-content">
-      <img src="icon.png" alt="AEON de WINE Log Logo" class="header-logo">
+      <img src="icon128.png" alt="AEON de WINE Log Logo" class="header-logo">
       <h1>AEON de WINE Log &mdash; 設定</h1>
     </div>
   </header>
@@ -529,11 +543,11 @@
           <p class="action-box-title">インポート (復元・マージ)</p>
           <p class="action-box-desc">JSONバックアップファイルを読み込みます。既存のデータとマージ（同キーはインポート側で上書き）されます。</p>
           <div class="file-input-wrapper">
-            <button class="btn btn-outline" style="position: relative;">
+            <input type="file" id="file-import" accept=".json,application/json">
+            <label for="file-import" class="btn btn-outline">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
               ファイルを選択
-              <input type="file" id="file-import" accept=".json">
-            </button>
+            </label>
             <span class="file-name-display" id="file-name-display">選択されていません</span>
           </div>
         </div>
